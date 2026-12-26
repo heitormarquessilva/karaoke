@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Catálogo do karaokê</title>
+<meta name="claude:search" content="Catálogo digital de um karaokê doméstico, com mais de 10 mil músicas em português, inglês e outros idiomas e o código de cada uma. Dá para pesquisar por música, cantor ou código, filtrar por gênero e origem, navegar por artistas de A a Z e guardar favoritos. Tem uma lista curta com as mais famosas. Visual claro e limpo; também serve como songbook ou lista de videokê.">
+<meta name="description" content="Catálogo do nosso karaokê: pesquise por música, cantor ou código.">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&family=Gabarito:wght@500&display=swap">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header id="topo">
+  <button id="voltar" class="redondo" type="button" aria-label="Voltar" hidden></button>
+  <label id="busca" class="busca"><span id="lupa"></span>
+    <input id="q" type="search" placeholder="Pesquisar em todas as músicas…" aria-label="Pesquisar música, cantor ou código" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+    <button id="apagar" class="apagar" type="button" aria-label="Apagar pesquisa" hidden></button>
+  </label>
+  <button id="tv" type="button" aria-pressed="false">Letras grandes</button>
+</header>
+<nav id="abas" aria-label="Seções"></nav>
+<main id="tela" tabindex="-1"><p class="carregando" role="status">Abrindo o catálogo… <span id="prog"></span></p></main>
+<dialog id="escolher" aria-label="Escolher artista">
+  <div class="cab"><input id="qa" type="search" placeholder="Nome do artista" aria-label="Nome do artista" autocomplete="off"><button id="fechar" type="button">Fechar</button></div>
+  <div id="opcoes"></div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
