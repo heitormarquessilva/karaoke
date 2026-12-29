@@ -11,6 +11,9 @@ Catálogo do karaokê de casa: 10.575 músicas com o código de cada uma, pesqui
 
 Para ver no computador: `python3 -m http.server 8765 --directory docs` e abra http://localhost:8765
 
+## Botão "Ver a letra"
+Ao abrir uma música, o site pergunta ao serviço de sugestões do Letras qual é a página dela e usa o endereço só quando título e artista conferem. Se não achar, ou sem internet, o botão abre a pesquisa do Letras.
+
 ## Corrigir um gênero
 - De um intérprete inteiro: mude a linha dele em `dados/generos.json`.
 - De uma música só: em `dados/ajustes.json`, use o código. Exemplo: `{"15448": {"genero": "Samba"}}`. Também aceita `origem`, `titulo` e `artista`.

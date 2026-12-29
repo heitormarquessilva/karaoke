@@ -238,6 +238,74 @@ $('abas').innerHTML = ABAS.map(([a, i, n]) => `<button type="button" data-aba="$
 
 const MIC = `<svg viewBox="0 0 520 420" aria-hidden="true"><circle cx="295" cy="112" r="72"/><path d="M349 64c-36 8-88 58-102 102M318 44c-36 12-80 54-94 92M364 92c-30 6-82 56-90 92"/><path d="M358 148 334 174M370 160 341 187M358 148 370 160"/><path d="M357 172 486 312M340 186 458 335M486 312c8 12-14 34-28 23"/><path d="M398 236l-13 11"/><path d="M474 328c30 34 10 62-34 52s-96-22-140 30"/></svg>`;
 
+/* ---------- letra: acha a página exata da música no Letras ---------- */
+// O Letras devolve sugestões com o endereço de cada música. O link só é usado quando título e
+// artista conferem; sem isso, o botão continua abrindo a pesquisa.
+const semSobra = s => s.replace(/\([^)]*(\)|$)/g, ' ').replace(/\s*(…|\.\.\.)$/, '');
+const junta = s => colar(norm(s.replace(/&/g, ' e ')));
+const quase = (a, b) => { // até 2 letras de diferença em títulos longos
+  if (Math.abs(a.length - b.length) > 2 || Math.min(a.length, b.length) < 9) return false;
+  let l = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) { const n = [i]; for (let j = 1; j <= b.length; j++) n[j] = Math.min(l[j] + 1, n[j - 1] + 1, l[j - 1] + (a[i - 1] !== b[j - 1])); l = n; }
+  return l[b.length] <= 2;
+};
+const VAZIAS = new Set('a o e os as the and da do de das dos turma banda grupo'.split(' '));
+const pedacos = s => norm(s.replace(/&/g, ' e ')).split(' ').filter(p => p && !VAZIAS.has(p));
+const mesmoArtista = (a, b) => {
+  if (junta(a) === junta(b)) return true;
+  const x = pedacos(a), y = pedacos(b), [menor, maior] = x.length < y.length ? [x, y] : [y, x];
+  return menor.length > 0 && menor.every(p => maior.includes(p));
+};
+const cantores = m => { // nomes completos primeiro; o que o PDF cortou perde o último pedaço
+  const ns = (m.interpretes || m.artista.split(/\s+-\s+/)).map(n => {
+    const cortado = /(…|\.\.\.)$/.test(n), l = semSobra(n).trim();
+    return cortado && l.includes(' ') ? l.replace(/\s+\S*$/, '').replace(/\s+(e|&)$/, '') : l;
+  });
+  return [...new Set(ns.filter(n => norm(n)))];
+};
+function escolherLetra(m, docs) {
+  const cortado = m.titulo.length >= 29, t = junta(semSobra(m.titulo)), nomes = cantores(m);
+  let melhor = null, nota = 0;
+  for (const d of docs) {
+    if (d.t !== '2' || !d.dns || !d.url) continue;
+    const c = junta(semSobra(d.txt)), partes = d.txt.split(/\s*[/(]\s*|\s+-\s+/).map(junta);
+    let n = c === t || junta(d.txt) === junta(m.titulo) ? 40 : partes.includes(t) ? 30 : cortado && t.length > 11 && c.startsWith(t) ? 25 : quase(c, t) ? 20 : 0;
+    if (!n || !t) continue;
+    if (nomes.some(a => mesmoArtista(a, d.art))) n += 8; else if (nomes.some(a => mesmoArtista(a, (d.extra_txt || '').replace(/^\(?(part|feat)\.?/i, '')))) n += 4; else continue;
+    if (!d.extra_txt) n += 2;
+    if (n > nota) { nota = n; melhor = d; }
+  }
+  return melhor && `https://www.letras.mus.br/${encodeURIComponent(melhor.dns)}/${encodeURIComponent(melhor.url)}/`;
+}
+const letraDireta = new Map(); // código → promessa com o endereço, ou null
+async function procurarLetra(m) {
+  const t = semSobra(m.titulo).trim() || m.titulo, nomes = cantores(m);
+  const base = m.titulo.length >= 29 && t.includes(' ') ? t.replace(/\s+\S*$/, '') : t; // título cortado no PDF
+  for (const q of new Set([...nomes.slice(0, 3).map(n => `${t} ${n}`), ...(base !== t ? nomes.slice(0, 1).map(n => `${base} ${n}`) : []), t])) {
+    const r = await fetch('https://solr.sscdn.co/letras/m1/?wt=json&q=' + encodeURIComponent(q), { signal: AbortSignal.timeout(4000), referrerPolicy: 'no-referrer' });
+    const x = await r.text(), achou = escolherLetra(m, JSON.parse(x.slice(x.indexOf('(') + 1, x.lastIndexOf(')'))).response.docs);
+    if (achou) return achou;
+  }
+  return null;
+}
+function acharLetra(m) {
+  if (!letraDireta.has(m.codigo)) letraDireta.set(m.codigo, procurarLetra(m).catch(() => { letraDireta.delete(m.codigo); return null; }));
+  return letraDireta.get(m.codigo);
+}
+// Procura assim que a música abre, para o link já estar pronto na hora do toque
+function prepararLetra(cod) {
+  const a = document.querySelector('[data-letra-de]'); if (!a) return;
+  a.dataset.espera = '1';
+  acharLetra(porCod.get(cod)).then(u => { if (u) a.href = u; delete a.dataset.espera; });
+}
+document.addEventListener('click', ev => {
+  const a = ev.target.closest?.('[data-letra-de][data-espera]'); if (!a) return;
+  // Tocou antes de a busca terminar: abre a aba já e manda para a música quando o endereço chegar
+  const aba = open('', '_blank'); if (!aba) return;
+  ev.preventDefault(); aba.opener = null;
+  Promise.race([acharLetra(porCod.get(a.dataset.letraDe)), new Promise(r => setTimeout(r, 4000))]).then(u => { aba.location.replace(u || a.href); });
+});
+
 /* ---------- telas ---------- */
 let letrasPos = {};
 const telas = {
@@ -264,7 +332,7 @@ const telas = {
     <button class="ficha" type="button" data-genero="${esc(m.genero)}">${ic('disco')}${esc(m.genero)}</button><button class="ficha" type="button" data-ir="${m.bra ? 'brasileiras' : 'estrangeiras'}">${ic(m.bra ? 'brasil' : 'globo')}${m.origem}</button></div>
     <div class="lembrar"><div class="numero"><span class="rot">Código no videokê</span><strong>${esc(m.codigo)}</strong></div>
     ${m.inicio ? `<div><p>Letra reduzida</p><p class="verso"><span class="canta">${esc(m.inicio)}</span></p></div>` : ''}</div>
-    <div class="acoes"><a class="grande" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${busca}">${ic('toca')}Ouvir no YouTube</a><a class="grande" target="_blank" rel="noopener" href="https://www.letras.mus.br/?q=${busca}">${ic('texto')}Ver a letra</a><button class="grande" type="button" data-fav="${esc(m.codigo)}" aria-pressed="${fav.has(m.codigo)}">${ic('cora')}<span>${fav.has(m.codigo) ? 'Favoritado' : 'Favoritar'}</span></button></div>
+    <div class="acoes"><a class="grande" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${busca}">${ic('toca')}Ouvir no YouTube</a><a class="grande" target="_blank" rel="noopener" data-letra-de="${esc(m.codigo)}" href="https://www.letras.mus.br/?q=${busca}">${ic('texto')}Ver a letra</a><button class="grande" type="button" data-fav="${esc(m.codigo)}" aria-pressed="${fav.has(m.codigo)}">${ic('cora')}<span>${fav.has(m.codigo) ? 'Favoritado' : 'Favoritar'}</span></button></div>
     <p class="dados">Cantada em ${IDI[m.idioma] || esc(m.idioma)}.${m.chaves.length > 1 || norm(m.artista) !== m.chaves[0] ? ` No PDF: ${esc(m.artista)}.` : ''}</p></section>
     ${outras.length ? `<section class="faixa"><h2>Outras músicas com este título</h2><div class="estatica">${outras.slice(0, 12).map(cartao).join('')}</div></section>` : ''}
     ${dele.length ? `<section class="faixa"><h2>Mais de ${esc(A.get(m.chaves[0]).nome)}</h2><div class="estatica">${dele.slice(0, 9).map(cartao).join('')}</div>${dele.length > 9 ? `<button class="ficha" type="button" data-artista="${esc(m.chaves[0])}">Ver todas as ${num(A.get(m.chaves[0]).musicas.length)}</button>` : ''}</section>` : ''}`;
@@ -319,7 +387,7 @@ const irLetra = l => { if (letrasPos[l] !== undefined) scrollTo(0, V.el.getBound
 function desenhar() {
   if (!telas[atual().v]) trilha = [nova('inicio')]; // tela que não existe mais, guardada no histórico
   const e = atual(); V.el = null;
-  $('tela').innerHTML = telas[e.v](e); $('voltar').hidden = trilha.length < 2;
+  $('tela').innerHTML = telas[e.v](e); if (e.v === 'musica') prepararLetra(e.cod); $('voltar').hidden = trilha.length < 2;
   sincronizar(e);
   if (e.v === 'lista') atualizar();
   const aba = e.v === 'inicio' ? 'inicio' : [...trilha].reverse().map(x => x.v === 'generos' ? 'generos' : x.v !== 'lista' ? '' : x.fav ? 'favoritos' : x.top ? 'famosas' : x.modo === 'artistas' ? 'artistas' : '').find(Boolean) || 'musicas';
